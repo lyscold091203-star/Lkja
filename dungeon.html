@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>픽셀 던전</title>
+<style>
+:root{--bg:#e9e6df;--ink:#1d1b24;--panel:#2a2636;--panel-ink:#efe9da;--hp:#d9534f;--ehp:#c9a227;--btn:#5b8c3a;--btn-ink:#fff;--line:#4a4560;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f0d15;--ink:#efe9da;--panel:#1b1826;--line:#3a3550}}
+:root[data-theme="dark"]{--bg:#0f0d15;--ink:#efe9da;--panel:#1b1826;--line:#3a3550}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",monospace,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0 0 10px}
+canvas{display:block;width:100%;image-rendering:pixelated;border:3px solid var(--line);background:#000}
+.hud{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.box{background:var(--panel);color:var(--panel-ink);padding:10px;border:2px solid var(--line);font-size:14px;line-height:1.5}
+.bar{height:10px;background:#000;margin:4px 0;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:100%;background:var(--hp);transition:width .2s}
+.bar.e i{background:var(--ehp)}
+#log{min-height:44px;margin:0 0 10px}
+button{width:100%;padding:14px;font:inherit;font-size:16px;font-weight:700;background:var(--btn);color:var(--btn-ink);border:0;border-bottom:4px solid rgba(0,0,0,.35);cursor:pointer}
+button:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
+button:active{transform:translateY(2px)}
+</style>
+</head>
+<body>
+<main>
+<h1>픽셀 던전 – 지하 <span id="fl">1</span>층</h1>
+<canvas id="c" width="160" height="90"></canvas>
+<div class="hud">
+ <div class="box"><b>용사 Lv.<span id="lv"></span></b><div class="bar"><i id="pb"></i></div>체력 <span id="ph"></span> · 공격력 <span id="pa"></span></div>
+ <div class="box"><b>적</b><div class="bar e"><i id="eb"></i></div>체력 <span id="eh"></span> · 공격력 <span id="ea"></span></div>
+</div>
+<div class="box" id="log"></div>
+<button id="act">공격</button>
+</main>
+<script>
+// 적 스탯: 층마다 1마리, 합계 포인트를 랜덤 분배 (공격력 그대로, 체력 x10)
+var ENEMY_POINTS=20, FLOOR_BONUS=0, HP_MULT=10;
+var $=function(i){return document.getElementById(i)};
+var cv=$('c'),ctx=cv.getContext('2d');
+var P,E,floor,state,shake=0;
+
+var PL=["...hhhh...","..hhhhhh..","..hskskh..","...ssss...","..bbbbbbW.",".bbbbbbbbw",".b.bbbb.bw","..bbbbbb.w","..bbbbbb.w","..bb..bb..","..bb..bb..",".kkk..kkk."];
+var EN=["....gggg....","..gggggggg..",".gggggggggg.",".ggwkggwkgg.","gggwkggwkggg","gggggggggggg","ggggkkkkgggg","gggggggggggg",".gggggggggg.","..gggggggg.."];
+function sprite(rows,pal,x,y,s){
+ for(var r=0;r<rows.length;r++)for(var c=0;c<rows[r].length;c++){
+  var ch=rows[r][c];if(ch==='.')continue;
+  ctx.fillStyle=pal[ch];ctx.fillRect(x+c*s,y+r*s,s,s);}
+}
+function draw(){
+ for(var y=0;y<90;y+=10)for(var x=0;x<160;x+=10){
+  ctx.fillStyle=((x+y)/10)%2?'#2b2638':'#262132';ctx.fillRect(x,y,10,10);}
+ ctx.fillStyle='#14111c';ctx.fillRect(0,0,160,22);
+ for(var x=0;x<160;x+=20){ctx.fillStyle='#1d1928';ctx.fillRect(x,0,18,20);}
+ ctx.fillStyle='#e8a33d';ctx.fillRect(10,8,4,6);ctx.fillRect(146,8,4,6);
+ ctx.fillStyle='#ffd27a';ctx.fillRect(11,6,2,2);ctx.fillRect(147,6,2,2);
+ ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(22,74,32,4);ctx.fillRect(102,70,40,4);
+ var pa=state==='lose'?-1:0;
+ sprite(PL,{h:'#aab4c4',s:'#e8b890',k:'#1a1a22',b:'#3a6ed8',w:'#d8dde8',W:'#fff'},24+(shake===1?8:0),38,3);
+ if(E.hp>0){
+  var col='hsl('+((floor*47)%360)+' 55% 50%)';
+  sprite(EN,{g:col,w:'#fff',k:'#111'},104+(shake===2?-8:0),44,3);
+ }
+}
+function ui(){
+ $('fl').textContent=floor;$('lv').textContent=P.lv;
+ $('ph').textContent=Math.max(0,P.hp)+'/'+P.max;$('pa').textContent=P.atk;
+ $('eh').textContent=Math.max(0,E.hp)+'/'+E.max;$('ea').textContent=E.atk;
+ $('pb').style.width=Math.max(0,P.hp/P.max*100)+'%';
+ $('eb').style.width=Math.max(0,E.hp/E.max*100)+'%';
+ $('act').textContent=state==='fight'?'공격':state==='win'?'다음 층으로 내려가기':'다시 시작';
+ draw();
+}
+function spawn(){
+ var total=ENEMY_POINTS+FLOOR_BONUS*(floor-1);
+ var a=1+Math.floor(Math.random()*(total-1));
+ E={atk:a,hp:(total-a)*HP_MULT};E.max=E.hp;
+}
+function start(){
+ P={lv:1,max:150,hp:150,atk:10};floor=1;state='fight';spawn();
+ $('log').textContent='던전에 들어왔다. 적이 나타났다!';ui();
+}
+function hit(who){shake=who;draw();setTimeout(function(){shake=0;ui()},120)}
+$('act').onclick=function(){
+ if(state==='lose'){start();return}
+ if(state==='win'){floor++;state='fight';spawn();$('log').textContent=floor+'층에 도착했다. 새로운 적이 나타났다!';ui();return}
+ E.hp-=P.atk;var msg='적에게 '+P.atk+' 피해를 줬다. ';hit(2);
+ if(E.hp<=0){
+  P.lv++;P.max+=20;P.atk+=2;P.hp=Math.min(P.max,P.hp+30);state='win';
+  $('log').textContent=msg+'적을 쓰러뜨렸다! Lv.'+P.lv+' (최대 체력 +20, 공격력 +2, 체력 30 회복)';ui();return}
+ P.hp-=E.atk;msg+='적이 '+E.atk+' 피해를 줬다.';
+ if(P.hp<=0){state='lose';msg='쓰러졌다… 지하 '+floor+'층까지 내려갔다.'}
+ $('log').textContent=msg;
+ setTimeout(function(){shake=1;draw();setTimeout(ui,120)},130);ui();
+};
+document.addEventListener('keydown',function(e){if(e.code==='Space'){e.preventDefault();$('act').click()}});
+start();
+</script>
+</body>
+</html>
